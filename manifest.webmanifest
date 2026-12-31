@@ -1,0 +1,1 @@
+{ "name": "الجرد", "short_name": "الجرد", "lang": "ar", "dir": "rtl", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#fdfdfb", "theme_color": "#fdfdfb", "icons": [{ "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }] }
