@@ -24,84 +24,21 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #pad{display:none;grid-template-columns:repeat(4,1fr);gap:7px;direction:ltr}.typing #pad{display:grid}.typing #said,.typing #mic{display:none}
 #pad button{height:58px;border-radius:9px;background:#fff;box-shadow:0 1.5px 0 #8b96a3;font-size:33px;font-weight:600}#pad button:active{background:#e8edf3}#pad .op{background:#b9c3ce}#pad .go{background:var(--pen);color:#fff;font-size:25px;font-weight:700;grid-row:span 2;height:auto;box-shadow:0 1.5px 0 #10265c}
 button:focus-visible{outline:3px solid #f0a000;outline-offset:-3px}
+.ask{background:#ffe1dc;color:#8d1a10}.ask .q{color:#8d1a10}.ask:before{content:'؟';position:absolute;right:0;width:62px;text-align:center;font:700 32px/1 Ruqaa;transform:translateY(-6px)}
+.add{color:var(--pen);font-size:22px;font-weight:600}.add:before{content:'+';position:absolute;right:0;width:62px;text-align:center;font-size:30px}
+.ln input{flex:1;min-width:0;height:46px;font:700 24px Naskh;color:var(--ink);background:#fff3a6;border:0;border-bottom:2.5px solid var(--pen);border-radius:0;outline:0;padding:0 4px;-webkit-user-select:text;user-select:text}.ln .ok{margin-right:10px;height:44px;padding:0 18px;border-radius:9px;background:var(--pen);color:#fff;font-size:21px}
+.pick .ln[data-id]{background:#eef4ff}
+#more{display:block;margin:0 auto 9px;font-size:20px;font-weight:700;color:var(--pen);text-decoration:underline;text-underline-offset:6px;min-height:36px;padding:0 14px}#more.red{color:#9c1c12}#more:empty{display:none}
+#head{display:none;align-items:center;padding:0 4px 9px;font-size:21px;font-weight:700;gap:18px}#head span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#head button{color:var(--pen);font-size:19px;height:38px}.typing #head{display:flex}
+#settle{display:none;gap:9px;flex-direction:column}#settle button{height:62px;border-radius:12px;background:#fff;box-shadow:0 1.5px 0 #8b96a3;font-size:24px;font-weight:700}#settle p{font-size:22px;font-weight:700;text-align:center;padding:2px 0 5px}#settle .main{background:var(--pen);color:#fff;box-shadow:0 1.5px 0 #10265c}
+.settling #settle{display:flex}.settling #said,.settling #mic,.settling #more,.typing #more,.naming #foot{display:none}
+#said:has(span:only-child:empty){display:none}
 @media(min-width:560px){body{max-width:480px;margin:auto;border-inline:1px solid #aeb8c3}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
 <main id="page"><div id="lines"></div></main>
 <footer id="foot"><div id="said" role="status"></div>
-<button id="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22"/></svg><span></span></button>
-<div id="pad"></div></footer>
+<button id="more"></button><button id="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22"/></svg><span></span></button>
+<div id="head"><span></span><button data-do="rename">غيّر الاسم</button><button data-do="drop">شيله</button></div><div id="pad"></div><div id="settle"></div></footer>
 <script src="listen.js"></script><script src="book.js"></script>
-<script>
-const $ = i => document.getElementById(i), B = Listen.prepare(BOOK), KEY = 'gard-trial';
-const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]).replace('.', '٫');
-let st = { counts: {}, at: null, gi: null, wait: null };
-try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
-
-$('lines').innerHTML = B.groups.map(g => `<div class="ln brand">${g.price ? `<span class="pr"><u>جـ</u>${ar(g.price)}</span>` : ''}<b>${g.name}</b></div>` + g.items.map(x => `<button class="ln" data-id="${x.id}">${x.name}<span class="q"></span></button>`).join('')).join('');
-const rows = B.items.map(x => $('lines').querySelector(`[data-id="${x.id}"]`));
-let lastOn = null;
-function draw(typed) {
-  B.items.forEach((x, i) => {
-    const c = st.counts[x.id], el = rows[i], q = el.lastElementChild, on = typing === x.id || (typing == null && live && st.at === x.id);
-    const h = typing === x.id ? ar(typed || '') : c ? (c.sum ? `<small>${ar(c.sum)} =</small>` : '') + ar(c.n) : '';
-    if (q.innerHTML !== h) { q.innerHTML = h; el.classList.remove('new'); if (c && typing == null) { void el.offsetWidth; el.classList.add('new'); } }
-    el.classList.toggle('on', on);
-    if (on && lastOn !== x.id) { lastOn = x.id; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-  });
-}
-
-// ---------- talking ----------
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition, LANGS = ['ar-EG', 'ar-SA', 'ar'];
-let live = false, rec = null, lang = 0, base = null, quick = 0, lock = null;
-const say = (t, err) => { $('said').className = err ? 'err' : ''; $('said').innerHTML = '<span></span>'; $('said').firstChild.textContent = t; if (!err && $('said').firstChild.offsetWidth > $('said').clientWidth) $('said').classList.add('long'); };
-const mic = () => { $('mic').className = live ? 'live' : ''; $('mic').lastElementChild.textContent = live ? 'وقف' : 'اتكلم'; };
-function listen() {
-  const r = (rec = new SR()), began = Date.now(); base = structuredClone(st);
-  r.lang = LANGS[lang]; r.continuous = true; r.interimResults = true;
-  r.onresult = e => {
-    if (r !== rec) return;
-    const text = [...e.results].map(x => x[0].transcript).join(' ');
-    st = Listen.hear(B, base, text); say(text); draw(); save();
-  };
-  r.onerror = e => {
-    if (r !== rec) return;
-    if (e.error === 'language-not-supported' && lang < LANGS.length - 1) { lang++; return; }
-    if (e.error === 'no-speech' || e.error === 'aborted') return;
-    stop(); say({ 'not-allowed': 'افتح إذن الميكروفون من إعدادات التليفون', 'service-not-allowed': 'شغّل الإملاء (Dictation) من إعدادات لوحة المفاتيح', network: 'مفيش نت دلوقتي', 'audio-capture': 'الميكروفون مش شغال' }[e.error] || 'الكلام مش شغال هنا: ' + e.error, true);
-  };
-  r.onend = () => { // the phone stops by itself after a silence: carry on from here
-    if (r !== rec || !live) return;
-    quick = Date.now() - began < 700 ? quick + 1 : 0;
-    if (quick > 4) { stop(); say('الميكروفون بيقفل لوحده، جرّب تاني', true); return; }
-    setTimeout(() => { if (live && r === rec) listen(); }, 120);
-  };
-  try { r.start(); } catch (e) { stop(); say('الكلام مش شغال هنا', true); }
-}
-function stop() { live = false; const r = rec; rec = null; try { r?.stop(); } catch {} lock?.release?.().catch(() => {}); lock = null; mic(); draw(); save(); }
-$('mic').onclick = async () => {
-  if (live) { stop(); say(''); return; }
-  if (!SR) { say('افتح الصفحة من Safari أو Chrome', true); return; }
-  live = true; quick = 0; lastOn = null;
-  if (st.at == null) st.at = 0;
-  mic(); say('قول اسم الصنف والعدد'); draw(); listen();
-  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
-};
-document.addEventListener('visibilitychange', () => { if (document.hidden && live) { stop(); say(''); } });
-
-// ---------- typing: press a line, or fix one ----------
-let typing = null, typed = '';
-$('pad').innerHTML = ['1', '2', '3', '⌫', '4', '5', '6', '+', '7', '8', '9', 'go', '×', '0', '.'].map(k => `<button data-k="${k}" class="${k === 'go' ? 'go' : /\d/.test(k) ? '' : 'op'}" ${k === '⌫' ? 'aria-label="امسح"' : ''}>${k === 'go' ? 'اللي<br>بعده' : k === '.' ? '٫' : ar(k)}</button>`).join('');
-const keep = () => { if (typing == null) return; const n = typed && Listen.number(typed); if (n) st.counts[typing] = { n: n.n, sum: n.sum }; else if (!typed) delete st.counts[typing]; save(); };
-function type(id) { if (live) stop(); keep(); typing = id; typed = id != null && st.counts[id] ? String(st.counts[id].sum || st.counts[id].n).replace(/ /g, '') : ''; fresh = true; document.body.classList.toggle('typing', id != null); lastOn = null; if (id != null) st.at = id; draw(typed); }
-let fresh = true;
-rows.forEach((el, i) => (el.onclick = () => type(typing === i ? null : i)));
-$('pad').onclick = e => {
-  const k = e.target.closest('button')?.dataset.k; if (!k) return;
-  if (k === 'go') return type(typing + 1 < B.items.length ? typing + 1 : null);
-  if (k === '⌫') typed = fresh ? '' : typed.slice(0, -1); else if (/\d/.test(k)) typed = (fresh ? '' : typed) + k; else if (typed && !/[+×.]$/.test(typed)) typed += k;
-  fresh = false; draw(typed);
-};
-mic(); draw(); say('');
-</script></body></html>
+<script src="app.js"></script></body></html>

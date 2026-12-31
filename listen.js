@@ -2,9 +2,13 @@
 // The whole transcript is read again on every change and only ever SETS a count, so hearing a phrase twice does no harm.
 (function (root) {
   const digits = s => s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.');
-  const norm = s => digits(String(s).toLowerCase()).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  // clean keeps his spelling, letters makes spellings alike; both give the same words in the same order
+  const letters = s => s.replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+  const clean = s => digits(String(s).toLowerCase()).replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/(\d)[,٬](?=\d{3}(\D|$))/g, '$1').replace(/([+×*])/g, ' $1 ').replace(/[^\p{L}\p{N}.+×*]+/gu, ' ').replace(/\.(?!\d)/g, ' ').replace(/(\d)(\p{L})/gu, '$1 $2').replace(/(\p{L})(\d)/gu, '$1 $2')
     .replace(/(^| )و (?=\S)/g, '$1و').trim();
+
+  const norm = s => letters(clean(s));
 
   const N = {}; // word -> value
   const put = (v, words) => words.split(' ').forEach(w => (N[w] = v));
@@ -77,14 +81,15 @@
   }
   const squash = s => s.replace(/ /g, ''), slack = n => (n <= 3 ? 0 : n <= 6 ? 1 : 2);
 
-  // book: [{ name, also, price, items: [{ name, also }] }] -> the same with ids and what to listen for
+  // book: [{ id, name, also, price, items: [{ id, name, also }] }] -> the same in page order, with what to listen for
+  const spoken = x => [x.name, ...(x.also || [])].map(s => squash(norm(s))).filter(Boolean);
   function prepare(book) {
-    const items = [], groups = book.map((g, gi) => {
-      const o = { ...g, gi, say: [g.name, ...(g.also || [])].map(x => squash(norm(x))) };
-      o.items = g.items.map(it => { const x = { ...(typeof it === 'string' ? { name: it } : it), gi, id: items.length }; x.say = [x.name, ...(x.also || [])].map(s => squash(norm(s))); items.push(x); return x; });
+    const items = [], groups = book.map((g, k) => {
+      const o = { ...g, id: g.id ?? String(k), say: spoken(g) };
+      o.items = g.items.map((it, n) => { const x = { ...(typeof it === 'string' ? { name: it } : it), gi: o.id }; x.id ??= o.id + '-' + n; x.pos = items.length; x.say = spoken(x); items.push(x); return x; });
       return o;
     });
-    return { groups, items };
+    return { groups, items, byId: Object.fromEntries(items.map(x => [x.id, x])) };
   }
   // the best name starting at i: longest run of words, then the closest spelling, then the brand he's on
   function name(t, i, B, gi) {
@@ -100,30 +105,38 @@
     return best;
   }
 
-  // start: { counts: {id: {n, sum}}, at: id he is on or null, gi } -> the same shape after hearing text
+  const FILL = new Set('عندي عندنا عنده فيه فيها فيهم حوالي تقريبا يعني كده كدا طيب بص يا دي ده دول هنا موجود باقي بس اه ايوه لا العدد عدد منها منه اهو اهي خلاص ثواني طب نقول قول حط اكتب جنب من علي'.split(' '));
+  // start: { counts: {id: {n, sum}}, ask: [{ words, n, sum, gi }], at, gi, wait } -> the same shape after hearing text.
+  // A number after words that aren't a known product is never guessed onto a line: it goes in ask, for him to settle.
   function hear(B, start, text) {
-    const t = norm(text).split(' ').filter(Boolean), out = { counts: { ...start.counts }, at: start.at, gi: start.gi, odd: [] };
-    let wait = start.wait ?? null, i = 0; // wait: named, its number not heard yet
+    const raw = clean(text).split(' ').filter(Boolean), t = raw.map(letters), out = { ...start, counts: { ...start.counts }, ask: [...(start.ask || [])] };
+    let wait = B.byId[start.wait] ? start.wait : null, stray = [...(start.stray || [])], i = 0; // wait: named, its number not heard yet
     const next = from => { const L = B.items; for (let k = 0; k < L.length; k++) { const x = L[(from + k) % L.length]; if (!out.counts[x.id]) return x; } return null; };
     while (i < t.length) {
       const num = number(t, i), nm = name(t, i, B, out.gi);
       if (nm && !(num && has(N, t[i]))) {
-        i = nm.i;
-        if (nm.kind === 'group') { out.gi = nm.x.gi; wait = null; out.at = nm.x.items[0].id; }
+        i = nm.i; stray = [];
+        if (nm.kind === 'group') { out.gi = nm.x.id; wait = null; out.at = nm.x.items[0]?.id ?? out.at; }
         else { wait = nm.x.id; out.gi = nm.x.gi; out.at = wait; }
         continue;
       }
       if (num) {
         i = num.i;
         if (/^(جنيه|ج|جنيهات)$/.test(t[i] || '')) { i++; continue; } // a price, not a count
-        const x = wait != null ? B.items[wait] : next(out.at ?? 0); // only numbers: down the page in order
-        if (x) { out.counts[x.id] = { n: num.n, sum: num.sum }; out.gi = x.gi; const y = next(x.id + 1 < B.items.length ? x.id + 1 : 0); out.at = y ? y.id : x.id; }
+        if (stray.length) {
+          const words = [wait != null ? B.byId[wait].name : '', ...stray].filter(Boolean).slice(-5).join(' '), a = { words, n: num.n, sum: num.sum, gi: out.gi ?? B.groups[0]?.id };
+          const same = out.ask.findIndex(q => q.gi === a.gi && norm(q.words) === norm(words));
+          if (same < 0) out.ask.push(a); else out.ask[same] = a;
+          stray = []; wait = null; continue;
+        }
+        const x = wait != null ? B.byId[wait] : next(B.byId[out.at]?.pos ?? 0); // only numbers: down the page in order
+        if (x) { out.counts[x.id] = { n: num.n, sum: num.sum }; out.gi = x.gi; out.at = (next((x.pos + 1) % B.items.length) || x).id; }
         wait = null; continue;
       }
-      if (!UNIT.has(t[i]) && t[i].length > 2) out.odd.push(t[i]);
+      if (!UNIT.has(t[i]) && !FILL.has(t[i]) && t[i].length > 2) stray.push(raw[i]);
       i++;
     }
-    out.wait = wait; return out;
+    out.wait = wait; out.stray = stray; return out;
   }
   const api = { prepare, hear, number: s => number(norm(s).split(' '), 0), norm };
   if (typeof module !== 'undefined') module.exports = api; else root.Listen = api;
