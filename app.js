@@ -2,9 +2,10 @@ const $ = i => document.getElementById(i), KEY = 'gard-list', LAST = 'gard-last'
 const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]).replace('.', '٫'), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 // rows: the list in the order he said it, [{ name, heard, unit, n, sum, price }]. names and also: names he typed, and what the phone hears for them.
-let st = { rows: [], names: [], also: {}, dir: null, ...get(KEY) }, fix;
-const save = () => put(KEY, st), learn = () => { fix = Listen.speller(WORDS, st.names, st.also); ear?.postMessage({ do: 'words', list: [...WORDS, ...Listen.words, ...st.names.flatMap(n => n.split(' '))] }); };
-const red = r => r.n == null || !r.name;
+let st = { rows: [], names: [], also: {}, dir: null, ...get(KEY) }, fix, book;
+const save = () => put(KEY, st), learn = () => { // what he typed himself comes before the list in names.js
+  const names = [...st.names, ...NAMES]; book = Match.book(names); fix = Listen.speller([...WORDS, ...new Set(NAMES.flatMap(n => n.split(' ')))], st.names, { ...NAMES.heard, ...st.also }, book); ear?.postMessage({ do: 'words', list: [...WORDS, ...Listen.words], names }); };
+const miss = r => r.n == null || !r.name, red = r => miss(r) || r.odd; // odd: a word in the name isn't one it knows
 
 // ---------- the list ----------
 let mode = null, at = null, typed = '', fresh = true, naming = null, live = false, base = [], drawn = '';
@@ -13,13 +14,13 @@ function to(m) { mode = m; document.body.className = m || ''; if (m !== 'typing'
 function draw() {
   const L = st.rows, box = v => `<input id="nm" value="${esc(v)}" maxlength="${naming === 'new' ? 400 : 60}" enterkeyhint="done" autocomplete="off" autocapitalize="off" ${naming === 'new' ? 'placeholder="٢٠ كيس شيبسي ملح"' : ''} aria-label="الصنف"><button class="ok" data-do="named">تمام</button>`;
   const html = L.map((r, i) => {
-    if (naming === i) return `<div class="ln"><i>${ar(i + 1)}</i>${box(r.name)}</div>`;
-    const wait = live && i === L.length - 1 && red(r), n = at === i ? ar(typed) : r.n == null ? (wait ? '' : '؟') : ar(r.n);
-    return `<button class="ln${red(r) && !wait ? ' ask' : ''}${wait ? ' wait' : ''}${at === i || (live && i === L.length - 1) ? ' on' : ''}" data-i="${i}"><i>${ar(i + 1)}</i><span class="nm">${esc(r.name || 'صنف إيه؟')}${r.sum && at !== i ? `<small>${ar(r.sum)}</small>` : ''}</span><span class="q">${n}</span><span class="u">${esc(r.unit)}</span></button>`;
+    if (naming === i) return `<div class="ln"><i>${ar(i + 1)}</i>${box(r.name)}</div><div id="near">${book.near(r.heard || r.name, .6, 5).filter(x => x.name !== r.name).slice(0, 4).map(x => `<button data-near="${esc(x.name)}">${esc(x.name)}</button>`).join('')}<button data-do="drop">شيله</button></div>`;
+    const bad = live ? miss(r) : red(r), wait = live && i === L.length - 1 && bad, n = at === i ? ar(typed) : r.n == null ? (wait ? '' : '؟') : ar(r.n);
+    return `<button class="ln${bad && !wait ? ' ask' : ''}${wait ? ' wait' : ''}${at === i || (live && i === L.length - 1) ? ' on' : ''}" data-i="${i}"><i>${ar(i + 1)}</i><span class="nm">${esc(r.name || 'صنف إيه؟')}${r.sum && at !== i ? `<small>${ar(r.sum)}</small>` : ''}</span><span class="q">${n}</span><span class="u">${esc(r.unit)}</span></button>`;
   }).join('') + (live ? '' : naming === 'new' ? `<div class="ln"><i>+</i>${box('')}</div>` : '<button class="ln add" data-do="add"><i>+</i>اكتب صنف</button>');
   if (html !== drawn) { drawn = html; $('lines').innerHTML = html; }
   const bad = L.filter(red).length;
-  $('more').hidden = live || !bad; $('more').textContent = bad === 1 ? 'شوف اللي ناقص' : `شوف ${ar(bad)} ناقصين`; $('send').hidden = $('clear').hidden = live || !L.length; $('undo').hidden = live || L.length > 0 || !get(LAST)?.length;
+  $('more').hidden = live || !bad; $('more').textContent = `راجع الأحمر (${ar(bad)})`; $('send').hidden = $('clear').hidden = live || !L.length; $('undo').hidden = live || L.length > 0 || !get(LAST)?.length;
 }
 function say(t, kind, undo) { $('said').className = kind || ''; $('said').innerHTML = '<span></span>'; const s = $('said').firstChild; s.textContent = t; if (undo) { const b = document.createElement('button'); b.textContent = 'رجّعه'; b.onclick = undo; $('said').append(b); } if (!kind && s.offsetWidth > $('said').clientWidth) $('said').classList.add('long'); }
 const hint = () => say(st.rows.length || phase !== 'ready' ? '' : 'قول مثلاً: عشرين كيس شيبسي ملح');
@@ -100,13 +101,14 @@ $('pad').onclick = e => {
 $('units').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.rows[at].unit = b.dataset.u; save(); chips(); draw(); };
 $('head').onclick = e => {
   const what = e.target.dataset.do, i = at; if (!what) return; keep(); if (what === 'rename') return name(i);
-  const r = st.rows.splice(i, 1)[0]; to(null); draw(); save(); say('اتشال: ' + (r.name || ar(r.n)), 'note', () => { st.rows.splice(i, 0, r); draw(); save(); hint(); });
+  drop(i);
 };
-function name(i) { to('naming'); naming = i; draw(); const x = $('nm'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); see(x); x.onkeydown = e => { if (e.key === 'Enter') named(); }; }
+function drop(i) { const r = st.rows.splice(i, 1)[0]; to(null); draw(); save(); say('اتشال: ' + (r.name || ar(r.n)), 'note', () => { st.rows.splice(i, 0, r); draw(); save(); hint(); }); }
+function name(i) { to('naming'); naming = i; draw(); const x = $('nm'); if (!st.rows[i]?.odd) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } see(x); x.onkeydown = e => { if (e.key === 'Enter') named(); }; }
 function named() {
   const v = $('nm').value.trim().replace(/\s+/g, ' '), i = naming;
   if (i !== 'new') {
-    to(null); const r = st.rows[i]; if (v && v !== r.name) { if (r.heard && r.heard !== v) st.also[r.heard] = v; r.name = v; st.names = [...new Set([v, ...st.names])].slice(0, 600); learn(); save(); }
+    to(null); const r = st.rows[i]; if (v && (v !== r.name || r.odd)) { if (r.heard && r.heard !== v) st.also[r.heard] = v; r.name = v; delete r.odd; for (const x of st.rows) if (x.odd && x.heard === r.heard) { x.name = v; delete x.odd; } st.names = [...new Set([v, ...st.names])].slice(0, 600); learn(); save(); }
     draw(); return red(r) && r.name ? open(i) : hint();
   }
   if (!v) { to(null); draw(); return hint(); }
@@ -117,16 +119,16 @@ function named() {
   name('new');
 }
 $('lines').onclick = e => {
-  const what = e.target.closest('[data-do]')?.dataset.do; if (what === 'named') return named(); if (e.target.id === 'nm' || live) return;
+  const what = e.target.closest('[data-do]')?.dataset.do, near = e.target.closest('[data-near]')?.dataset.near; if (near) { $('nm').value = near; return named(); } if (what === 'drop') return drop(naming); if (what === 'named') return named(); if (e.target.id === 'nm' || live) return;
   const el = e.target.closest('button'); if (naming != null) { if (!$('nm').value.trim() || naming !== 'new') { to(null); draw(); } else return named(); if (!el) return; }
   if (what === 'add') { keep(); return name('new'); }
-  if (!el) return; const i = +el.dataset.i, r = st.rows[i]; if (i === at) return open(null); if (!r.name) { keep(); return name(i); } open(i);
+  if (!el) return; const i = +el.dataset.i, r = st.rows[i]; if (i === at) return open(null); if (!r.name || (r.odd && r.n != null)) { keep(); return name(i); } open(i);
 };
-$('more').onclick = () => { const i = st.rows.findIndex(red); if (i < 0) return; st.rows[i].name ? open(i) : name(i); };
+$('more').onclick = () => { const i = st.rows.findIndex(red); if (i < 0) return; miss(st.rows[i]) && st.rows[i].name ? open(i) : name(i); };
 
 // ---------- sending and starting over ----------
 const ask = (t, b) => { to('asking'); draw(); $('ask').innerHTML = `<p>${t}</p>` + b.map(([k, w, main]) => `<button data-do="${k}" class="${main ? 'main' : ''}">${w}</button>`).join(''); };
-$('send').onclick = () => { const bad = st.rows.filter(red).length; ask(`${ar(st.rows.length)} صنف${bad ? `، ${ar(bad)} منهم ناقصين` : ''}`, [['xlsx', 'Excel', 1], ['txt', 'نص (txt)'], ['back', 'رجوع']]); };
+$('send').onclick = () => { const bad = st.rows.filter(red).length; ask(`${ar(st.rows.length)} صنف${bad ? `، ${ar(bad)} منهم محتاجين مراجعة` : ''}`, [['xlsx', 'Excel', 1], ['txt', 'نص (txt)'], ['back', 'رجوع']]); };
 $('clear').onclick = () => ask('تمسح القايمة كلها وتبدأ من الأول؟', [['wipe', 'امسح وابدأ من الأول', 1], ['back', 'رجوع']]);
 $('undo').onclick = () => { st.rows = get(LAST) || []; put(LAST, null); draw(); save(); hint(); };
 $('ask').onclick = e => {
@@ -141,7 +143,7 @@ async function give(kind) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); say('اتحفظ: ' + name, 'note');
 }
 
-draw(); mic(); fix = Listen.speller(WORDS, st.names, st.also);
+draw(); mic(); learn();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 // An iPhone wipes what an ordinary Safari page keeps after a week without a visit; from the home screen it stays.
 if (navigator.standalone === false && !get('gard-here')) {

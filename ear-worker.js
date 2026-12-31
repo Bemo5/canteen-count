@@ -1,5 +1,7 @@
 // The ear: fetched once, kept on the phone, needs no internet after that.
 import * as ort from './ear/ort.mjs';
+import './match.js';
+import './listen.js';
 import './ear.js';
 const FILES = [['graph.bin', 21620620], ['ort.wasm', 14848852], ['vocab.json', 11918], ['w0.bin', 18400000], ['w1.bin', 18400000], ['w2.bin', 18400000], ['w3.bin', 18400000], ['w4.bin', 18400000], ['w5.bin', 18062340]], ALL = FILES.reduce((s, f) => s + f[1], 0), KEEP = 'ear-1';
 const url = f => new URL('ear/' + f, self.location.href).href, tell = (is, o) => postMessage({ is, ...o });
@@ -23,7 +25,9 @@ async function get() { // a piece at a time: a cut-off download carries on from 
   tell('got');
 }
 
-let model = null, V = null, lex = null, loading = null;
+let model = null, V = null, lex = null, loading = null, know = null; // know: his products, and the words one odd word may stand for
+const counts = new Set(Listen.words.map(Match.flat)), stop = w => { const k = Match.flat(w); return counts.has(k) || (k[0] === 'و' && counts.has(k.slice(1))); };
+function learn({ list, names }) { const words = names.flatMap(n => n.split(' ')); lex = Ear.lexicon([...list, ...words]); know = { book: Match.book(names, n => n.split(' ').some(Listen.counts)), single: Match.book([...list.map(x => x.split('=')[0]), ...words]), stop, lex }; }
 function load() {
   return (loading ||= (async () => {
     const { c } = await kept(), buf = async f => { const r = await c.match(url(f)); if (!r) throw Error('missing ' + f); return r.arrayBuffer(); };
@@ -34,9 +38,9 @@ function load() {
     ort.env.wasm.wasmBinary = undefined; await run(new Float32Array(8000)); tell('ready'); next();
   })().catch(e => { loading = null; tell('broken', { why: String(e.message || e) }); }));
 }
-async function run(x) {
+async function run(x, settle) {
   const f = Ear.features(x), a = new ort.Tensor('float32', f.data, [1, 80, f.T]), n = new ort.Tensor('int64', BigInt64Array.from([BigInt(f.T)]), [1]);
-  const r = (await model.run({ audio_signal: a, length: n })).logprobs, text = Ear.read(r.data, r.dims[1], V, lex, { lean: .7, start: 2, odd: 1 }); r.dispose(); return text;
+  const r = (await model.run({ audio_signal: a, length: n })).logprobs, T = r.dims[1]; let text = Ear.read(r.data, T, V, lex, { lean: .7, start: 2, odd: 1 }); if (settle) text = Ear.settle(r.data, T, V, text, know); r.dispose(); return text;
 }
 
 // ---------- microphone rate -> 16 kHz ----------
@@ -79,11 +83,11 @@ function end(n) { still = cur.loud < 11 ? 99 : cur.quiet; if (cur.loud < 11) { c
   jobs = jobs.filter(j => j.final); jobs.push({ id: cur.id, fr: cur.fr.slice(0, n), joined: cur.joined, final: true }); cur = null; next(); }
 async function next() {
   if (busy || !model) return; const j = jobs.shift(); if (!j) { if (closing) { closing = false; tell('done'); } return; } busy = true;
-  try { const x = new Float32Array(j.fr.length * F + 6400); j.fr.forEach((f, i) => x.set(f, 3200 + i * F)); const t = performance.now(), text = await run(x); took = performance.now() - t; tell('text', { id: j.id, text, final: !!j.final, joined: j.joined, ms: Math.round(took), sec: x.length / 16000 }); } catch (e) { tell('broken', { why: String(e.message || e) }); }
+  try { const x = new Float32Array(j.fr.length * F + 6400); j.fr.forEach((f, i) => x.set(f, 3200 + i * F)); const t = performance.now(), text = await run(x, j.final); took = performance.now() - t; tell('text', { id: j.id, text, final: !!j.final, joined: j.joined, ms: Math.round(took), sec: x.length / 16000 }); } catch (e) { tell('broken', { why: String(e.message || e) }); }
   busy = false; next();
 }
 onmessage = ({ data: m }) => {
-  if (m.do === 'have') have(); else if (m.do === 'get') get().catch(e => tell('nodownload', { why: String(e.message || e) })); else if (m.do === 'words') lex = Ear.lexicon(m.list); else if (m.do === 'load') load();
+  if (m.do === 'have') have(); else if (m.do === 'get') get().catch(e => tell('nodownload', { why: String(e.message || e) })); else if (m.do === 'words') learn(m); else if (m.do === 'load') load();
   else if (m.do === 'on') { rate = m.rate; seg = 0; jobs = []; closing = false; fresh(); on = true; } else if (m.do === 'sound') sound(m.x);
   else if (m.do === 'off') { on = false; if (cur) end(cur.fr.length); closing = true; fresh(); next(); }
 };

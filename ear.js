@@ -52,6 +52,52 @@
     for (const x of beams) x.v = add(x.b, x.nb) + x.won + done(x.word);
     return beams.sort((a, b) => b.v - a.v)[0].s.replace(/[\u064B-\u065F]/g, '').replace(/▁/g, ' ').replace(/ +/g, ' ').trim();
   }
-  const api = { features, read, plain, lexicon };
+  // ---------- garbled words -> the product they come closest to, checked against the sound itself ----------
+  // How well the sound fits a text, however the model would spell it out. The sum of all the ways, as the model itself counts.
+  function fitter(lp, T, V) {
+    const K = V.length, BLANK = K - 1, norm = V.map(s => (s[0] === '▁' ? '▁' + letters(s.slice(1)) : letters(s))), by = new Map(), mute = []; norm.forEach((s, k) => { if (k === BLANK || !k) return; if (!s) return mute.push(k); if (!by.has(s[0])) by.set(s[0], []); by.get(s[0]).push([k, s]); });
+    const quiet = new Float64Array(T); for (let t = 0; t < T; t++) { let v = lp[t * K + BLANK]; for (const k of mute) if (lp[t * K + k] > v - 8) v = add(v, lp[t * K + k]); quiet[t] = v; }
+    const kept = new Map();
+    return words => {
+      const c = words.map(w => '▁' + letters(w)).join(''); if (kept.has(c)) return kept.get(c);
+      const n = c.length, E = []; for (let p = 0; p < n; p++) for (const [k, s] of by.get(c[p]) || []) if (c.startsWith(s, p)) E.push({ p, q: p + s.length, k, twin: -1 });
+      E.sort((a, b) => a.p - b.p); E.forEach(e => { e.twin = E.findIndex(f => f.q === e.p && f.k === e.k); });
+      let A = new Float64Array(E.length).fill(-Infinity), A2 = A.slice(), end = new Float64Array(n + 1).fill(-Infinity), end2 = end.slice(), B = end.slice(), B2 = end.slice(); B[0] = 0; let top = 0; // ways this far behind the best one are dropped
+      for (let t = 0; t < T; t++) {
+        const row = t * K, floor = top - 25; top = -Infinity; end2.fill(-Infinity);
+        for (let i = 0; i < E.length; i++) {
+          const e = E[i]; if (A[i] < floor && B[e.p] < floor && end[e.p] < floor) { A2[i] = -Infinity; continue; } let v = add(A[i], B[e.p]); if (e.twin < 0) v = add(v, end[e.p]); else for (let j = 0; j < E.length; j++) if (E[j].q === e.p && E[j].k !== e.k) v = add(v, A[j]);
+          if (v > -Infinity) { v += lp[row + e.k]; end2[e.q] = add(end2[e.q], v); if (v > top) top = v; } A2[i] = v;
+        }
+        for (let p = 0; p <= n; p++) { const v = add(B[p], end[p]); B2[p] = v < floor ? -Infinity : v + quiet[t]; if (B2[p] > top) top = B2[p]; }
+        [A, A2] = [A2, A]; [end, end2] = [end2, end]; [B, B2] = [B2, B];
+      }
+      const v = add(B[n], end[n]); kept.set(c, v); return v;
+    };
+  }
+  // book: his products (match.js). stop(word): a number or a pack type, never part of a name. single: words worth trying for one odd word.
+  function settle(lp, T, V, text, { book, single, stop, lex, lean = .7, start = 2, odd = 1, name = .8, trust = .4, far = 1, hold = 1, few = 5, share = .42, lone = .36, most = 14, fit = fitter(lp, T, V) }) { // few: a short name takes more proof, كشري is not كاري. trust: the model is far too sure of itself, so its word counts for less than half
+    let w = text.split(' ').filter(Boolean); if (!w.length) return text; const L = s => letters(s).replace(/ /g, '').length;
+    const known = x => { const k = letters(x); return lex.full.has(k) || ['وال', 'ال', 'و', 'ب'].some(p => k.startsWith(p) && k.length > p.length + (p === 'ب' ? 3 : 1) && lex.full.has(k.slice(p.length))); };
+    const worth = x => (known(x) ? lean * L(x) : -odd) - start; let done = [];
+    const all = w => { // the best way to cover the words with whole names
+      const best = [0]; for (let j = 1; j <= w.length; j++) { best[j] = best[j - 1]; for (let i = Math.max(0, j - 6); i < j; i++) { const s = w.slice(i, j).join(''); if (book.whole.has(Match_.flat(s))) best[j] = Math.max(best[j], best[i] + name * L(s)); } }
+      return best[w.length] + w.reduce((s, x) => s + worth(x), 0);
+    };
+    let now = trust * fit(w) + all(w);
+    for (let round = 0; round < 6; round++) {
+      const tries = [];
+      for (let i = 0; i < w.length; i++) for (let n = 1; n <= 6 && i + n <= w.length; n++) {
+        if (done[i + n - 1]) break; const count = w.slice(i, i + n).some(stop); if (count && n < 2) continue; const said = w.slice(i, i + n).join(' '); if (book.whole.has(Match_.flat(said))) continue; const sure = w.slice(i, i + n).every(known);
+        for (const x of book.near(said, share, 6, count)) tries.push({ i, n, to: x.name, d: x.d, sure }); if (n === 1 && !count && !known(w[i])) for (const x of single.near(said, lone, 4)) tries.push({ i, n, to: x.name, d: x.d });
+      }
+      tries.sort((a, b) => a.d - b.d); let best = null; const seen = new Set();
+      for (const x of tries) { const y = [...w.slice(0, x.i), ...x.to.split(' '), ...w.slice(x.i + x.n)], id = letters(y.join(' ')); if (seen.has(id)) continue; seen.add(id); if (seen.size > most) break; const v = trust * fit(y) + all(y) - far * x.d * L(x.to) - (x.sure ? hold : 0) - (stop(x.to) ? 0 : few * Math.max(0, 1 - (L(x.to) - 3) / 6)); if (v > now + 1e-6 && (!best || v > best.v)) best = { ...x, v, y }; }
+      if (!best) break; w = best.y; now = best.v; const m = best.to.split(' ').length; done = [...done.slice(0, best.i), ...Array(m).fill(true), ...done.slice(best.i + best.n)]; done.length = w.length;
+    }
+    return w.join(' ');
+  }
+  const Match_ = typeof module !== 'undefined' ? require('./match.js') : root.Match;
+  const api = { features, read, plain, lexicon, fitter, settle };
   if (typeof module !== 'undefined') module.exports = api; else root.Ear = api;
 })(typeof self !== 'undefined' ? self : this);

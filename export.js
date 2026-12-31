@@ -4,11 +4,11 @@
   // rows: [{ name, unit, n, sum, price }] in the order he said them
   const odd = r => r.n == null || !r.name, worth = rows => round(rows.reduce((s, r) => s + (r.price && !odd(r) ? r.n * r.price : 0), 0));
   const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const note = r => (!r.name ? 'الصنف مش واضح' : r.n == null ? 'العدد ناقص' : r.sum || '');
+  const note = r => (!r.name ? 'الصنف مش واضح' : r.n == null ? 'العدد ناقص' : r.odd ? 'راجع الاسم' : r.sum || '');
 
   function text(rows, d) {
     const out = ['الجرد ' + ar(`${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`), ''];
-    rows.forEach((r, i) => out.push(`${ar(i + 1)}. ${r.name || '؟'}: ${r.n == null ? '؟' : ar(r.n)}${r.unit ? ' ' + r.unit : ''}${r.price ? ` × ${ar(r.price)} جنيه` : ''}${odd(r) ? ` (${note(r)})` : ''}`));
+    rows.forEach((r, i) => out.push(`${ar(i + 1)}. ${r.name || '؟'}: ${r.n == null ? '؟' : ar(r.n)}${r.unit ? ' ' + r.unit : ''}${r.price ? ` × ${ar(r.price)} جنيه` : ''}${odd(r) || r.odd ? ` (${note(r)})` : ''}`));
     if (worth(rows)) out.push('', `الإجمالي: ${ar(worth(rows))} جنيه`);
     return out.join('\r\n') + '\r\n';
   }
@@ -18,7 +18,7 @@
     const S = (c, r, v, s) => `<c r="${c}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`, V = (c, r, v, s) => `<c r="${c}${r}" s="${s}">${v == null ? '' : `<v>${v}</v>`}</c>`;
     const money = rows.some(r => r.price), cols = money ? ['م', 'الصنف', 'العدد', 'الوحدة', 'السعر', 'الإجمالي', 'ملاحظات'] : ['م', 'الصنف', 'العدد', 'الوحدة', 'ملاحظات'], wide = money ? [6, 38, 11, 12, 11, 12, 20] : [6, 42, 12, 13, 22], C = 'ABCDEFG', end = C[cols.length - 1];
     const xml = [`<row r="1" ht="24" customHeight="1">${S('B', 1, `الجرد ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`, 1)}</row>`, `<row r="2" ht="22" customHeight="1">${cols.map((h, i) => S(C[i], 2, h, 2)).join('')}</row>`];
-    rows.forEach((x, i) => { const r = i + 3, s = odd(x) ? 4 : 3; xml.push(`<row r="${r}">${V('A', r, i + 1, s)}${S('B', r, x.name || '؟', s)}${V('C', r, x.n, s)}${S('D', r, x.unit, s)}${money ? V('E', r, x.price ?? null, s) + (x.price && !odd(x) ? `<c r="F${r}" s="${s}"><f>C${r}*E${r}</f><v>${round(x.n * x.price)}</v></c>` : V('F', r, null, s)) : ''}${S(end, r, note(x), s)}</row>`); });
+    rows.forEach((x, i) => { const r = i + 3, s = odd(x) || x.odd ? 4 : 3; xml.push(`<row r="${r}">${V('A', r, i + 1, s)}${S('B', r, x.name || '؟', s)}${V('C', r, x.n, s)}${S('D', r, x.unit, s)}${money ? V('E', r, x.price ?? null, s) + (x.price && !odd(x) ? `<c r="F${r}" s="${s}"><f>C${r}*E${r}</f><v>${round(x.n * x.price)}</v></c>` : V('F', r, null, s)) : ''}${S(end, r, note(x), s)}</row>`); });
     const last = rows.length + 2; if (money) xml.push(`<row r="${last + 1}" ht="22" customHeight="1">${V('A', last + 1, null, 2)}${S('B', last + 1, 'إجمالي الأصناف اللي ليها سعر', 2)}${['C', 'D', 'E'].map(c => V(c, last + 1, null, 2)).join('')}<c r="F${last + 1}" s="2"><f>SUM(F3:F${last})</f><v>${worth(rows)}</v></c>${V('G', last + 1, null, 2)}</row>`);
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="19" customHeight="1"/><cols>${wide.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${xml.join('')}</sheetData><autoFilter ref="A2:${end}${last}"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
   }

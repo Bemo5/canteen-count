@@ -23,8 +23,9 @@
 
   // how it's packed: [what's shown, one, several, two]
   const UNITS = [['كيس', 'كيس', 'اكياس كياس اكيس', 'كيسين'], ['كرتونة', 'كرتونه كرتون', 'كراتين كرتونات كرتين', 'كرتونتين كرتونتان'], ['علبة', 'علبه', 'علب', 'علبتين علبتان'], ['برطمان', 'برطمان بطرمان برتمان', 'برطمانات بطرمانات', 'برطمانين بطرمانين'],
-    ['باكت', 'باكت باكو باكيت', 'باكتات بواكي', 'باكتين باكوين'], ['إزازة', 'ازازه قزازه زجاجه', 'ازايز قزايز زجاجات', 'ازازتين قزازتين زجاجتين'], ['كانز', 'كانز كانزايه', 'كانزات', 'كانزين'], ['قطعة', 'قطعه حته حبه حبايه', 'قطع حتت حبات واحدات', 'قطعتين حتتين حبتين'],
-    ['كيلو', 'كيلو', 'كيلوهات', ''], ['صندوق', 'صندوق', 'صناديق', 'صندوقين'], ['دستة', 'دسته', 'دست', 'دستتين'], ['شيكارة', 'شيكاره شكاره', 'شكاير', 'شيكارتين'], ['ظرف', 'ظرف', 'ظروف', 'ظرفين'], ['شريط', 'شريط', 'شرايط', 'شريطين']];
+    ['باكت', 'باكت باكو باكيت بكت بت', 'باكتات بواكي', 'باكتين باكوين'], ['إزازة', 'ازازه قزازه زجاجه', 'ازايز قزايز زجاجات', 'ازازتين قزازتين زجاجتين'], ['كانز', 'كانز كانزايه كنز كنس كانس', 'كانزات كنزات', 'كانزين'], ['قطعة', 'قطعه حته حبه حبايه', 'قطع حتت حبات واحدات', 'قطعتين حتتين حبتين'],
+    ['كيلو', 'كيلو كيلوا كيل', 'كيلوهات', ''], ['صندوق', 'صندوق', 'صناديق', 'صندوقين'], ['دستة', 'دسته', 'دست', 'دستتين'], ['شيكارة', 'شيكاره شكاره', 'شكاير', 'شيكارتين'], ['ظرف', 'ظرف', 'ظروف', 'ظرفين'], ['شريط', 'شريط', 'شرايط', 'شريطين'],
+    ['طبق', 'طبق', 'اطباق طباق اضباء اطباء اضباق اطباقا', 'طبقين'], ['لفة', 'لفه', 'لفات لفف', 'لفتين'], ['رغيف', 'رغيف', 'ارغفه رغفان', 'رغيفين'], ['صينية', 'صينيه', 'صواني', 'صينيتين'], ['ربطة', 'ربطه', 'ربط', 'ربطتين']];
   const U = {}; for (const [u, one, many, two] of UNITS) { one.split(' ').forEach(w => (U[w] = { u })); many.split(' ').forEach(w => (U[w] = { u, many: true })); two.split(' ').forEach(w => w && (U[w] = { u, two: true })); }
   const SIZE = new Set('جم جرام جرامات غرام مل ملي مللي لتر سم'.split(' ')), MONEY = /^(جنيه|جنيهات|جنيها|ج)$/;
   const PLUS = new Set(['+', 'زايد', 'وكمان', 'كمان', 'بلس']), TIMES = new Set(['×', '*', 'x', 'في', 'ضرب']);
@@ -40,7 +41,7 @@
     const first = w => (/^\d+(\.\d+)?$/.test(w) ? +w : has(N, w) ? N[w] : has(FR, w) ? FR[w] : null), many = w => !!unitOf(w)?.many;
     const teen = k => TEN.test(t[k] || '') && !many(t[k + 1]); // "خمسه عشر كيس" is 15, "خمسه، عشر اكياس" is 5 and then 10: only 3 to 10 take the plural
     let w = t[i]; if (w == null) return null;
-    let v = first(w), bare = w; if (v == null && w[0] === 'و') v = first((bare = w.slice(1)));
+    let v = first(w), bare = w; if (v == null && w[0] === 'و') v = first((bare = w.slice(1))); if (v == null && /^و?ال../.test(w)) { v = first((bare = w.replace(/^و?ال/, ''))); if (v > 99 || v < (unitOf(t[i - 1]) ? 1 : 2)) v = null; } // "التلتاشر", "علبة الواحدة" // "زبادي توت التلتاشر"
     if (v == null && has(TEEN, bare) && TEN.test(t[i + 1] || '')) return { v: TEEN[bare], i: i + 2 };
     if (v == null) v = near(w); if (v == null) return null;
     i++;
@@ -99,31 +100,38 @@
 
   // ---------- spelling: words from words.js and names he already has ----------
   const slack = n => (n <= 3 ? 0 : n <= 5 ? 1 : 2);
-  function speller(words, names, also) { // also: { heard: the name he gave it }. A word can bring what it's often heard as: شيبسي=شبسي=شكسي
+  // book (match.js): everything the canteen sells. A garbled name becomes the one it sounds like, if one is clearly the nearest.
+  function speller(words, names, also, book) { // also: { heard: the name he gave it }. A word can bring what it's often heard as: شيبسي=شبسي=شكسي
     const W = new Map(); for (const x of words) if (x.includes('=')) { const [w, ...as] = x.split('='); as.forEach(a => W.set(norm(a), w)); } words = words.map(x => x.split('=')[0]); for (const w of [...words, ...names.flatMap(x => x.split(/\s+/))]) { const k = norm(w); if (k && !W.has(k)) W.set(k, w); }
+    const sure = w => { const k = norm(w); return W.has(k) || ['ال', 'و', 'ب', 'بال'].some(p => k.startsWith(p) && W.has(k.slice(p.length))); };
     const list = [...W], mine = new Map(names.map(n => [squash(n), n])), given = new Map(Object.entries(also || {}).map(([k, v]) => [squash(k), v]));
     const word = w => {
       const k = norm(w); if (!k || W.has(k)) return W.get(k) || w;
       for (const p of ['ال', 'و', 'ب']) if (k.startsWith(p) && W.has(k.slice(p.length))) return (p === 'ال' ? '' : p) + W.get(k.slice(p.length));
-      let best = null, d1 = 9, two = false; const m = slack(k.length);
-      if (m) for (const [x, s] of list) if (x[0] === k[0] && x.length > 2) { const d = dist(k, x, m); if (d < d1) { d1 = d; best = s; two = false; } else if (d === d1 && d <= m) two = true; }
+      let best = null, d1 = 9, two = false; const m = slack(k.length), close = book ? (k.length < 6 ? .55 : 1.05) : 9; // كيوي is not a badly heard كيري
+      if (m) for (const [x, s] of list) if (x[0] === k[0] && x.length > 2) { const d = dist(k, x, m); if (d <= m && book && book.cost(k, x) > close) continue; if (d < d1) { d1 = d; best = s; two = false; } else if (d === d1 && d <= m) two = true; }
       return best && d1 <= m && !two ? best : w;
     };
-    return s => {
+    const out = s => {
       const q = squash(s); if (given.has(q)) return given.get(q); if (mine.has(q)) return mine.get(q);
+      if (book) { if (book.whole.has(q)) return book.whole.get(q); const odd = s.split(' ').some(w => !/\d/.test(w) && !sure(w)), [a, b] = /\d/.test(s) ? [] : book.near(s, odd ? (q.length < 8 ? .12 : .17) : .1, 2); if (a && (a.d <= .06 || !b || b.d - a.d >= .05)) return a.name; }
       const fixed = s.split(' ').map(word).join(' '), f = squash(fixed); if (given.has(f)) return given.get(f); if (mine.has(f)) return mine.get(f);
       let best = null, d1 = 9; const m = f.length < 7 ? 1 : 2; if (f.length > 4) for (const [x, n] of mine) { const d = dist(f, x, m); if (d <= m && d < d1) { d1 = d; best = n; } }
       return best || fixed;
     };
+    if (book) { out.hold = held(book.whole.values()); out.sure = s => book.whole.has(squash(s)) || mine.has(squash(s)) || s.split(' ').every(w => /\d/.test(w) || sure(w)); } return out;
   }
 
   // ---------- words -> pieces: N a number, U a unit, W a word of a name ----------
-  function pieces(text) {
-    const raw = clean(text).split(' ').filter(Boolean), t = raw.map(letters), out = []; let gap = true, mark = false, i = 0;
+  // held: names with a pack type or a number inside them, "عسل حبة البركة", "كولد ستون": read as names
+  const counts = w => !!unitOf(w) || has(N, w) || has(FR, w), held = names => { const m = new Map(); for (const n of names) { const w = norm(n).split(' '); if (w.length < 2 || !w.some(counts) || counts(w[0]) && !has(N, w[0])) continue; if (!m.has(w[0])) m.set(w[0], []); m.get(w[0]).push(w); } for (const l of m.values()) l.sort((a, b) => b.length - a.length); return m; };
+  function pieces(text, hold) {
+    const raw = clean(text).replace(/(^| )كيلو(?!هات|جرام)(?=\p{L}{3})/gu, '$1كيلو ').split(' ').filter(Boolean), t = raw.map(letters), out = []; let gap = true, mark = false, i = 0;
     const add = o => { out.push({ ...o, gap, mark }); gap = mark = false; };
     const water = k => /^و?(ال)?ميه$/.test(t[k]) && !/ئ/.test(raw[k]) && (WET.test(t[k + 1] || '') || (out.length && !gap && (out[out.length - 1].t === 'N' || (out[out.length - 1].t === 'U' && out[out.length - 2]?.t === 'N')) && !(t[k + 1]?.[0] === 'و' && has(N, t[k + 1].slice(1)))));
     while (i < t.length) {
       if (t[i] === '|') { gap = true; i++; continue; }
+      const whole = hold?.get(t[i])?.find(w => w.every((x, k) => t[i + k] === x)); if (whole) { for (const _ of whole) add({ t: 'W', w: raw[i++] }); continue; }
       if (water(i)) { add({ t: 'W', w: raw[i] }); i++; continue; } // مية معدنية is water, not a hundred
       if (/^و?(ال)?عدد$/.test(t[i])) { mark = true; i++; continue; }
       const u = unitOf(t[i]), num = u ? null : number(t, i);
@@ -183,21 +191,23 @@
 
   // text -> { rows: [{ name, heard, unit, n, sum, price }], dir }. n null: he gave no number. name '': a number on its own.
   function hear(text, { fix = s => s, habit = null } = {}) {
-    const p = pieces(text), rows = [], dirs = { F: 0, B: 0 };
+    const p = pieces(text, fix.hold), rows = [], dirs = { F: 0, B: 0 };
     for (const [i, j, dir] of cut(p, habit)) {
       const s = p.slice(i, j), num = s.find(x => x.t === 'N'), lead = s.findIndex(x => x.t === 'W'), tail = s.length - 1 - [...s].reverse().findIndex(x => x.t === 'W');
       const words = lead < 0 ? [] : s.slice(lead, tail + 1).filter(x => x.t !== 'N').map(x => x.w || x.u), packs = s.filter((x, q) => x.t === 'U' && (lead < 0 || q < lead || q > tail));
       if (dir) dirs[dir]++;
       if (!words.length && !num) continue; // a unit alone says nothing
       const heard = words.join(' '), price = s.find(x => x.price != null)?.price;
-      const r = { name: heard && fix(heard), heard, unit: (packs.find(x => s.indexOf(x) > s.indexOf(num)) || packs[0])?.u || '', n: num ? num.n ?? null : packs.length && !packs[0].many ? 1 : null, sum: num?.sum || null, ...(price != null ? { price } : {}) };
+      const r = { name: heard && fix(heard), heard, unit: (packs.find(x => s.indexOf(x) > s.indexOf(num)) || packs[0])?.u || '', n: num ? num.n ?? null : packs.length && !packs[0].many ? 1 : null, sum: num?.sum || null, ...(price != null ? { price } : {}) }; if (r.name && fix.sure && !fix.sure(r.name)) r.odd = true; // a word that isn't one: he's asked
       const last = rows[rows.length - 1]; // the same thing twice in a row: he's correcting himself
       if (last && r.name && r.n != null && norm(last.name) === norm(r.name) && (last.unit === r.unit || last.n == null)) rows[rows.length - 1] = r; else rows.push(r);
     }
+    // a name said again with no number, right after its line: he was only repeating it
+    for (let i = rows.length - 1; i > 0; i--) if (rows[i].name && rows[i].n == null && !rows[i].unit && rows.slice(Math.max(0, i - 3), i).some(x => x.n != null && norm(x.name) === norm(rows[i].name))) rows.splice(i, 1);
     return { rows, dir: dirs.F === dirs.B ? habit : dirs.F > dirs.B ? 'F' : 'B' };
   }
 
   const words = [...Object.keys(N), ...Object.keys(TEEN), ...Object.keys(U), ...'عدد جنيه زائد كمان جرام لتر نص ربع وكمان'.split(' ')]; // for the ear
-  const api = { hear, speller, number: s => number(norm(s).split(' '), 0), norm, squash, words, units: UNITS.map(x => x[0]) };
+  const api = { counts: w => counts(norm(w)), hear, speller, number: s => number(norm(s).split(' '), 0), norm, squash, words, units: UNITS.map(x => x[0]) };
   if (typeof module !== 'undefined') module.exports = api; else root.Listen = api;
 })(typeof self !== 'undefined' ? self : this);
