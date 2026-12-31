@@ -28,17 +28,17 @@ button:focus-visible{outline:3px solid #f0a000;outline-offset:-3px}
 .add{color:var(--pen);font-size:22px;font-weight:600}.add:before{content:'+';position:absolute;right:0;width:62px;text-align:center;font-size:30px}
 .ln input{flex:1;min-width:0;height:46px;font:700 24px Naskh;color:var(--ink);background:#fff3a6;border:0;border-bottom:2.5px solid var(--pen);border-radius:0;outline:0;padding:0 4px;-webkit-user-select:text;user-select:text}.ln .ok{margin-right:10px;height:44px;padding:0 18px;border-radius:9px;background:var(--pen);color:#fff;font-size:21px}
 .pick .ln[data-id]{background:#eef4ff}
-#more{display:block;margin:0 auto 9px;font-size:20px;font-weight:700;color:var(--pen);text-decoration:underline;text-underline-offset:6px;min-height:36px;padding:0 14px}#more.red{color:#9c1c12}#more:empty{display:none}
+#row{display:flex;justify-content:center;gap:26px;margin-bottom:9px}#row:not(:has(button:not(:empty):not([hidden]))),.typing #row,.settling #row{display:none}#more,#send{font-size:20px;font-weight:700;color:var(--pen);text-decoration:underline;text-underline-offset:6px;min-height:36px;padding:0 14px}#more.red{color:#9c1c12}#more:empty{display:none}
 #head{display:none;align-items:center;padding:0 4px 9px;font-size:21px;font-weight:700;gap:18px}#head span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#head button{color:var(--pen);font-size:19px;height:38px}.typing #head{display:flex}
 #settle{display:none;gap:9px;flex-direction:column}#settle button{height:62px;border-radius:12px;background:#fff;box-shadow:0 1.5px 0 #8b96a3;font-size:24px;font-weight:700}#settle p{font-size:22px;font-weight:700;text-align:center;padding:2px 0 5px}#settle .main{background:var(--pen);color:#fff;box-shadow:0 1.5px 0 #10265c}
-.settling #settle{display:flex}.settling #said,.settling #mic,.settling #more,.typing #more,.naming #foot{display:none}
+.settling #settle{display:flex}.settling #said,.settling #mic,.naming #foot{display:none}
 #said:has(span:only-child:empty){display:none}
 @media(min-width:560px){body{max-width:480px;margin:auto;border-inline:1px solid #aeb8c3}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
 <main id="page"><div id="lines"></div></main>
 <footer id="foot"><div id="said" role="status"></div>
-<button id="more"></button><button id="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22"/></svg><span></span></button>
+<div id="row"><button id="more"></button><button id="send">ابعت الجرد</button></div><button id="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22"/></svg><span></span></button>
 <div id="head"><span></span><button data-do="rename">غيّر الاسم</button><button data-do="drop">شيله</button></div><div id="pad"></div><div id="settle"></div></footer>
 <script src="listen.js"></script><script src="book.js"></script>
-<script src="app.js"></script></body></html>
+<script src="export.js"></script><script src="app.js"></script></body></html>

@@ -40,6 +40,7 @@ function draw(anim) {
   const left = total(), some = left < B.items.length;
   $('more').className = st.ask.length ? 'red' : '';
   $('more').textContent = live ? '' : st.ask.length ? `شوف ${ar(st.ask.length)} مش متأكد منهم` : some ? (left ? `لسه ناقص ${ar(left)}` : 'كله اتعد') : '';
+  $('send').hidden = live || (!some && !st.ask.length);
 }
 const see = el => el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 function to(m) { mode = m; document.body.className = { typing: 'typing', settling: 'settling', pick: 'settling pick', naming: 'naming' }[m] || ''; if (m !== 'typing') { typing = null; typed = ''; } if (m !== 'settling' && m !== 'pick') asking = null; if (m !== 'naming') naming = null; }
@@ -127,6 +128,8 @@ function settle(i) {
 }
 $('settle').onclick = e => {
   const what = e.target.dataset.do, a = st.ask[asking]; if (!what) return;
+  if (what === 'xlsx' || what === 'txt') return give(what);
+  if (what === 'close') { to(null); draw(); return hint(); }
   if (what === 'new') return name(a.gi, 'new', a.words);
   if (what === 'pick') { const i = asking; to('pick'); asking = i; $('settle').innerHTML = `<p>دوس على الصنف الصح</p><button data-do="back">رجوع</button>`; return; }
   if (what === 'back') return settle(asking);
@@ -144,6 +147,22 @@ $('lines').onclick = e => {
   if (id) type(typing === id ? null : id);
 };
 $('more').onclick = () => { if (st.ask.length) return settle(0); const x = B.items.find(y => !st.counts[y.id]); if (x) type(x.id); };
+
+// ---------- sending the count: Excel or text, through the phone's share menu (WhatsApp, mail, Files) ----------
+$('send').onclick = () => {
+  to('settling'); const left = total(), un = st.ask.length;
+  const note = [left ? `لسه ناقص ${ar(left)}` : '', un ? `${ar(un)} مش متأكد منهم` : ''].filter(Boolean).join('، ');
+  $('settle').innerHTML = `<p>${note || 'كله اتعد'}</p><button class="main" data-do="xlsx">Excel</button><button data-do="txt">نص (txt)</button><button data-do="close">رجوع</button>`; draw();
+};
+async function give(kind) {
+  const d = new Date(), rows = Export.makeRows(B.groups, st.counts, st.ask), name = `جرد ${Export.day(d)}.${kind}`;
+  const f = kind === 'xlsx' ? new File([Export.xlsx(rows, d)], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) : new File(['\ufeff' + Export.text(rows, d)], name, { type: 'text/plain' });
+  to(null); draw(); hint();
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) {
+    try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } // he closed the menu; anything else: save the file instead
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); say('اتحفظ: ' + name, 'note');
+}
 
 build(); asks = JSON.stringify(st.ask); mic(); lines(); hint();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
