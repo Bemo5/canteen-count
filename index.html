@@ -1,0 +1,107 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#fdfdfb"><title>الجرد</title>
+<style>
+@font-face{font-family:Ruqaa;src:url(fonts/ruqaa.woff2) format('woff2');font-weight:700}
+@font-face{font-family:Naskh;src:url(fonts/naskh.woff2) format('woff2');font-weight:500 700}
+:root{--ink:#1b2430;--pen:#1d3f8f;--rule:#bdd0e4;--red:#c5281c}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}body{font-family:Naskh,serif;color:var(--ink);background:#fdfdfb;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#page::-webkit-scrollbar{display:none}#page{flex:1;scrollbar-width:none;overflow-y:auto;position:relative;padding-top:env(safe-area-inset-top);-webkit-overflow-scrolling:touch}
+#lines{position:relative;min-height:100%}
+#lines:before{content:'';position:absolute;top:0;bottom:0;right:62px;border-right:1.5px solid #e59a9a;z-index:1;pointer-events:none}
+.ln{display:flex;align-items:center;width:100%;min-height:56px;border-bottom:1.5px solid var(--rule);padding:0 76px 0 20px;font-size:26px;font-weight:700;text-align:right;position:relative}
+.ln .q{margin-right:auto;font:700 40px/1 Ruqaa;color:var(--pen);direction:ltr;transform:translateY(-8px);white-space:nowrap}
+.ln .q small{font:600 19px/1 Naskh;color:#5d6b7c;margin:0 10px;position:relative;top:4px}
+.ln.on{background:#fff3a6}.ln.new .q{animation:in .35s ease-out}@keyframes in{from{opacity:0;transform:translateY(-8px) scale(1.5)}}
+.brand{min-height:66px}.brand b{font:700 28px/1.3 Ruqaa;border:2.2px solid var(--ink);border-radius:50%/58%;padding:5px 26px 4px;transform:rotate(-1.5deg)}
+.pr{position:absolute;right:0;width:62px;text-align:center;font:700 25px/1 Ruqaa}.pr u{display:block;width:32px;margin:0 auto 1px;text-decoration:none;font-size:19px;border-bottom:2px solid;padding-bottom:5px}
+#foot{flex:none;background:#d5dbe2;border-top:1px solid #aeb8c3;padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
+#said{min-height:34px;font-size:20px;font-weight:600;line-height:1.6;text-align:center;overflow:hidden;white-space:nowrap;direction:rtl;display:flex;justify-content:center}#said span{flex:none}#said.long{justify-content:flex-end}#said.err{color:#9c1c12;white-space:normal;font-size:19px}
+#mic{width:100%;height:92px;border-radius:14px;background:var(--pen);color:#fff;font-size:33px;font-weight:700;box-shadow:0 3px 0 #10265c;display:flex;align-items:center;justify-content:center;gap:16px}
+#mic svg{width:38px;height:38px}#mic.live{background:var(--red);box-shadow:0 3px 0 #7d150c}#mic:active{transform:translateY(2px)}
+#pad{display:none;grid-template-columns:repeat(4,1fr);gap:7px;direction:ltr}.typing #pad{display:grid}.typing #said,.typing #mic{display:none}
+#pad button{height:58px;border-radius:9px;background:#fff;box-shadow:0 1.5px 0 #8b96a3;font-size:33px;font-weight:600}#pad button:active{background:#e8edf3}#pad .op{background:#b9c3ce}#pad .go{background:var(--pen);color:#fff;font-size:25px;font-weight:700;grid-row:span 2;height:auto;box-shadow:0 1.5px 0 #10265c}
+button:focus-visible{outline:3px solid #f0a000;outline-offset:-3px}
+@media(min-width:560px){body{max-width:480px;margin:auto;border-inline:1px solid #aeb8c3}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<main id="page"><div id="lines"></div></main>
+<footer id="foot"><div id="said" role="status"></div>
+<button id="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22"/></svg><span></span></button>
+<div id="pad"></div></footer>
+<script src="listen.js"></script><script src="book.js"></script>
+<script>
+const $ = i => document.getElementById(i), B = Listen.prepare(BOOK), KEY = 'gard-trial';
+const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]).replace('.', '٫');
+let st = { counts: {}, at: null, gi: null, wait: null };
+try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+
+$('lines').innerHTML = B.groups.map(g => `<div class="ln brand">${g.price ? `<span class="pr"><u>جـ</u>${ar(g.price)}</span>` : ''}<b>${g.name}</b></div>` + g.items.map(x => `<button class="ln" data-id="${x.id}">${x.name}<span class="q"></span></button>`).join('')).join('');
+const rows = B.items.map(x => $('lines').querySelector(`[data-id="${x.id}"]`));
+let lastOn = null;
+function draw(typed) {
+  B.items.forEach((x, i) => {
+    const c = st.counts[x.id], el = rows[i], q = el.lastElementChild, on = typing === x.id || (typing == null && live && st.at === x.id);
+    const h = typing === x.id ? ar(typed || '') : c ? (c.sum ? `<small>${ar(c.sum)} =</small>` : '') + ar(c.n) : '';
+    if (q.innerHTML !== h) { q.innerHTML = h; el.classList.remove('new'); if (c && typing == null) { void el.offsetWidth; el.classList.add('new'); } }
+    el.classList.toggle('on', on);
+    if (on && lastOn !== x.id) { lastOn = x.id; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  });
+}
+
+// ---------- talking ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition, LANGS = ['ar-EG', 'ar-SA', 'ar'];
+let live = false, rec = null, lang = 0, base = null, quick = 0, lock = null;
+const say = (t, err) => { $('said').className = err ? 'err' : ''; $('said').innerHTML = '<span></span>'; $('said').firstChild.textContent = t; if (!err && $('said').firstChild.offsetWidth > $('said').clientWidth) $('said').classList.add('long'); };
+const mic = () => { $('mic').className = live ? 'live' : ''; $('mic').lastElementChild.textContent = live ? 'وقف' : 'اتكلم'; };
+function listen() {
+  const r = (rec = new SR()), began = Date.now(); base = structuredClone(st);
+  r.lang = LANGS[lang]; r.continuous = true; r.interimResults = true;
+  r.onresult = e => {
+    if (r !== rec) return;
+    const text = [...e.results].map(x => x[0].transcript).join(' ');
+    st = Listen.hear(B, base, text); say(text); draw(); save();
+  };
+  r.onerror = e => {
+    if (r !== rec) return;
+    if (e.error === 'language-not-supported' && lang < LANGS.length - 1) { lang++; return; }
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    stop(); say({ 'not-allowed': 'افتح إذن الميكروفون من إعدادات التليفون', 'service-not-allowed': 'شغّل الإملاء (Dictation) من إعدادات لوحة المفاتيح', network: 'مفيش نت دلوقتي', 'audio-capture': 'الميكروفون مش شغال' }[e.error] || 'الكلام مش شغال هنا: ' + e.error, true);
+  };
+  r.onend = () => { // the phone stops by itself after a silence: carry on from here
+    if (r !== rec || !live) return;
+    quick = Date.now() - began < 700 ? quick + 1 : 0;
+    if (quick > 4) { stop(); say('الميكروفون بيقفل لوحده، جرّب تاني', true); return; }
+    setTimeout(() => { if (live && r === rec) listen(); }, 120);
+  };
+  try { r.start(); } catch (e) { stop(); say('الكلام مش شغال هنا', true); }
+}
+function stop() { live = false; const r = rec; rec = null; try { r?.stop(); } catch {} lock?.release?.().catch(() => {}); lock = null; mic(); draw(); save(); }
+$('mic').onclick = async () => {
+  if (live) { stop(); say(''); return; }
+  if (!SR) { say('افتح الصفحة من Safari أو Chrome', true); return; }
+  live = true; quick = 0; lastOn = null;
+  if (st.at == null) st.at = 0;
+  mic(); say('قول اسم الصنف والعدد'); draw(); listen();
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden && live) { stop(); say(''); } });
+
+// ---------- typing: press a line, or fix one ----------
+let typing = null, typed = '';
+$('pad').innerHTML = ['1', '2', '3', '⌫', '4', '5', '6', '+', '7', '8', '9', 'go', '×', '0', '.'].map(k => `<button data-k="${k}" class="${k === 'go' ? 'go' : /\d/.test(k) ? '' : 'op'}" ${k === '⌫' ? 'aria-label="امسح"' : ''}>${k === 'go' ? 'اللي<br>بعده' : k === '.' ? '٫' : ar(k)}</button>`).join('');
+const keep = () => { if (typing == null) return; const n = typed && Listen.number(typed); if (n) st.counts[typing] = { n: n.n, sum: n.sum }; else if (!typed) delete st.counts[typing]; save(); };
+function type(id) { if (live) stop(); keep(); typing = id; typed = id != null && st.counts[id] ? String(st.counts[id].sum || st.counts[id].n).replace(/ /g, '') : ''; fresh = true; document.body.classList.toggle('typing', id != null); lastOn = null; if (id != null) st.at = id; draw(typed); }
+let fresh = true;
+rows.forEach((el, i) => (el.onclick = () => type(typing === i ? null : i)));
+$('pad').onclick = e => {
+  const k = e.target.closest('button')?.dataset.k; if (!k) return;
+  if (k === 'go') return type(typing + 1 < B.items.length ? typing + 1 : null);
+  if (k === '⌫') typed = fresh ? '' : typed.slice(0, -1); else if (/\d/.test(k)) typed = (fresh ? '' : typed) + k; else if (typed && !/[+×.]$/.test(typed)) typed += k;
+  fresh = false; draw(typed);
+};
+mic(); draw(); say('');
+</script></body></html>
